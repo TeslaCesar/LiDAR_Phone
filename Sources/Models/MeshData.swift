@@ -1,6 +1,8 @@
 import Foundation
 import simd
+#if canImport(ARKit) && os(iOS)
 import ARKit
+#endif
 import ModelIO
 
 /// Tightly packed 24-byte vertex layout for ModelIO / Metal buffers.
@@ -47,6 +49,7 @@ struct MeshData {
         return MeshData(vertices: shifted, normals: normals, colors: colors, faces: faces)
     }
 
+#if canImport(ARKit) && os(iOS)
     // MARK: - ARKit Extraction
 
     static func from(
@@ -188,6 +191,7 @@ struct MeshData {
             faces: allFaces
         )
     }
+#endif
 
     // MARK: - ModelIO Loading
 
@@ -378,6 +382,7 @@ struct MeshData {
     }
 }
 
+#if canImport(ARKit) && os(iOS)
 // MARK: - Frame Color Sampler
 
 private final class FrameColorSampler {
@@ -443,3 +448,4 @@ private final class FrameColorSampler {
         return SIMD3<Float>(r, g, b)
     }
 }
+#endif

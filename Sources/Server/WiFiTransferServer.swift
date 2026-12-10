@@ -1,6 +1,8 @@
 import Foundation
 import Network
+#if canImport(UIKit)
 import UIKit
+#endif
 import Darwin
 
 @MainActor
@@ -51,7 +53,9 @@ final class WiFiTransferServer: ObservableObject {
                         self.isRunning = true
                         self.serverURLString = "http://\(ip):\(boundPort)"
                         self.statusMessage = "Activo en red Wi-Fi local"
+                        #if canImport(UIKit)
                         UIApplication.shared.isIdleTimerDisabled = true
+                        #endif
                     case .failed(let error):
                         if port == 8080 {
                             newListener.cancel()
@@ -93,7 +97,9 @@ final class WiFiTransferServer: ObservableObject {
         serverURLString = nil
         activeDownloads = 0
         statusMessage = "Servidor apagado"
+        #if canImport(UIKit)
         UIApplication.shared.isIdleTimerDisabled = false
+        #endif
     }
 
     private nonisolated func handleNewConnection(_ connection: NWConnection, scansRoot: URL) {

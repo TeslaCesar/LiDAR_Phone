@@ -42,28 +42,15 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Run SDET Unit Tests (iOS Simulator)
-        timeout-minutes: 10
+      - name: Run SDET Unit Tests (macOS Core)
+        timeout-minutes: 5
         run: |
           set -o pipefail
-          SIM_UDID=$(python3 - <<'EOF'
-          import json, subprocess
-          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
-          for runtime, devs in sorted(data["devices"].items(), reverse=True):
-              if "iOS" in runtime:
-                  for d in devs:
-                      if "iPhone" in d.get("name", "") and d.get("isAvailable"):
-                          print(d["udid"])
-                          raise SystemExit(0)
-          EOF
-          )
-          echo "Using Simulator UDID: $SIM_UDID"
           xcodebuild test \
             -project LidarForge.xcodeproj \
-            -scheme LidarForge \
-            -destination "platform=iOS Simulator,id=$SIM_UDID" \
-            -derivedDataPath build-sim \
-            -parallel-testing-enabled NO \
+            -scheme LidarForgeCoreTests \
+            -destination 'platform=macOS' \
+            -derivedDataPath build-tests \
             CODE_SIGNING_ALLOWED=NO \
             | tee test.log
 

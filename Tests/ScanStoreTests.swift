@@ -1,5 +1,4 @@
 import XCTest
-@testable import LidarForge
 
 final class ScanStoreTests: XCTestCase {
 
