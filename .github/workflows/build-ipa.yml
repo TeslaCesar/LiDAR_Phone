@@ -17,6 +17,10 @@ on:
           - macos-15
           - macos-latest
 
+concurrency:
+  group: build-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Test & Compile LidarForge (.ipa)
@@ -30,12 +34,16 @@ jobs:
         run: xcodebuild -version
 
       - name: Install XcodeGen
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: brew install xcodegen
 
       - name: Generate Xcode project
         run: xcodegen generate
 
       - name: Run SDET Unit Tests (iOS Simulator)
+        timeout-minutes: 10
         run: |
           set -o pipefail
           SIM_UDID=$(python3 - <<'EOF'
@@ -55,10 +63,12 @@ jobs:
             -scheme LidarForge \
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
             -derivedDataPath build-sim \
+            -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO \
             | tee test.log
 
       - name: Build unsigned iOS app
+        timeout-minutes: 15
         run: |
           set -o pipefail
           xcodebuild \
