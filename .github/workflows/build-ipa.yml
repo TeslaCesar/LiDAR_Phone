@@ -27,6 +27,7 @@ jobs:
 
       - name: Build unsigned iOS app
         run: |
+          set -o pipefail
           xcodebuild \
             -project LidarForge.xcodeproj \
             -scheme LidarForge \
@@ -38,7 +39,7 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="" \
-            build
+            build | tee build.log
 
       - name: Package .ipa
         run: |

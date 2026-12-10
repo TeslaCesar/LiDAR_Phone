@@ -204,7 +204,7 @@ final class LiDARSessionController: NSObject, ObservableObject, ARSessionDelegat
     }
 
     private func throttledStatsRefresh() {
-        let now = CACurrentMediaTime()
+        let now = Date().timeIntervalSinceReferenceDate
         guard now - lastStatsUpdate >= 0.35 else { return }
         lastStatsUpdate = now
 
@@ -213,24 +213,36 @@ final class LiDARSessionController: NSObject, ObservableObject, ARSessionDelegat
         var fTotal = 0
         var minBounds = SIMD3<Float>(repeating: .greatestFiniteMagnitude)
         var maxBounds = SIMD3<Float>(repeating: -.greatestFiniteMagnitude)
+        var hasPoints = false
 
         for anchor in snapshot {
             let g = anchor.geometry
-            vTotal += g.vertices.count
+            let vCount = g.vertices.count
+            vTotal += vCount
             fTotal += g.faces.count
 
-            let center = SIMD3<Float>(
-                anchor.transform.columns.3.x,
-                anchor.transform.columns.3.y,
-                anchor.transform.columns.3.z
-            )
-            let halfExtent = anchor.extent * 0.5
-            minBounds = simd_min(minBounds, center - halfExtent)
-            maxBounds = simd_max(maxBounds, center + halfExtent)
+            guard vCount > 0 else { continue }
+            let step = max(1, vCount / 24)
+            let basePtr = g.vertices.buffer.contents()
+            let offset = g.vertices.offset
+            let stride = g.vertices.stride
+            let transform = anchor.transform
+
+            var idx = 0
+            while idx < vCount {
+                let localPos = basePtr.advanced(by: offset + idx * stride)
+                    .assumingMemoryBound(to: SIMD3<Float>.self).pointee
+                let world4 = transform * SIMD4<Float>(localPos, 1.0)
+                let worldPos = SIMD3<Float>(world4.x, world4.y, world4.z)
+                minBounds = simd_min(minBounds, worldPos)
+                maxBounds = simd_max(maxBounds, worldPos)
+                hasPoints = true
+                idx += step
+            }
         }
 
         let sizeText: String
-        if snapshot.isEmpty {
+        if !hasPoints {
             sizeText = "0.0 × 0.0 × 0.0 cm"
         } else {
             let size = (maxBounds - minBounds) * 100.0
