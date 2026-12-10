@@ -9,7 +9,7 @@ on:
 
 jobs:
   build:
-    name: Compile LidarForge (.ipa)
+    name: Test & Compile LidarForge (.ipa)
     runs-on: macos-latest
 
     steps:
@@ -24,6 +24,29 @@ jobs:
 
       - name: Generate Xcode project
         run: xcodegen generate
+
+      - name: Run SDET Unit Tests (iOS Simulator)
+        run: |
+          set -o pipefail
+          SIM_UDID=$(python3 - <<'EOF'
+          import json, subprocess
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+          for runtime, devs in sorted(data["devices"].items(), reverse=True):
+              if "iOS" in runtime:
+                  for d in devs:
+                      if "iPhone" in d.get("name", "") and d.get("isAvailable"):
+                          print(d["udid"])
+                          raise SystemExit(0)
+          EOF
+          )
+          echo "Using Simulator UDID: $SIM_UDID"
+          xcodebuild test \
+            -project LidarForge.xcodeproj \
+            -scheme LidarForge \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            -derivedDataPath build-sim \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee test.log
 
       - name: Build unsigned iOS app
         run: |
@@ -40,6 +63,35 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="" \
             build | tee build.log
+
+      - name: Report Xcode Errors as Annotations
+        if: failure()
+        run: |
+          python3 - <<'EOF'
+          import os, re
+          seen = set()
+          root = os.getcwd() + "/"
+          for log_name in ("test.log", "build.log"):
+              if not os.path.exists(log_name):
+                  continue
+              with open(log_name, "r", errors="replace") as f:
+                  for line in f:
+                      line = line.strip()
+                      m = re.match(r"^(.+?):(\d+):(?:\d+:)?\s*(?:fatal )?error:\s*(.+)$", line)
+                      if m:
+                          fpath, lno, msg = m.group(1), m.group(2), m.group(3)
+                          if fpath.startswith(root):
+                              fpath = fpath[len(root):]
+                          key = (fpath, lno, msg)
+                          if key not in seen:
+                              seen.add(key)
+                              print(f"::error file={fpath},line={lno}::{msg}")
+                      elif "error:" in line and line not in seen:
+                          seen.add(line)
+                          print(f"::error::{line}")
+                      if len(seen) >= 15:
+                          break
+          EOF
 
       - name: Package .ipa
         run: |

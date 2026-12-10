@@ -10,6 +10,28 @@ enum ObjectCapturePhase: Equatable {
     case failed(String)
 }
 
+#if targetEnvironment(simulator)
+struct ObjectCaptureFlowView: View {
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 14) {
+                Image(systemName: "cube.transparent")
+                    .font(.system(size: 52))
+                    .foregroundStyle(.secondary)
+                Text("Object Capture requiere un iPhone físico")
+                    .font(.title3.bold())
+                Text("El simulador de iOS no expone cámara ni sensor LiDAR para ObjectCaptureSession.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 28)
+            }
+            .navigationTitle("Object Capture")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+#else
 struct ObjectCaptureFlowView: View {
     @EnvironmentObject private var store: ScanStore
 
@@ -82,7 +104,7 @@ struct ObjectCaptureFlowView: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     tipRow(icon: "lightbulb", text: "Usa buena iluminación pareja y sin sombras duras.")
-                    tipRow(icon: "arrow.triangle.2.circlepath", text: "Rodea el objeto despacio a distintas alturas.")
+                    tipRow(icon: "arrow.triangle.2.circlepath", text: "Rodea el objeto despacio (ideal 40–120 fotos para cuidar la RAM).")
                     tipRow(icon: "sparkles", text: "Para metal espejo o vidrio, aplica talco o spray mate temporal.")
                 }
                 .padding()
@@ -149,6 +171,15 @@ struct ObjectCaptureFlowView: View {
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
                             .background(.ultraThinMaterial, in: Capsule())
+                    }
+
+                    if shotsTaken > 150 {
+                        Text("Muchos cuadros (\(shotsTaken)): considera finalizar para cuidar los 6 GB de RAM.")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(Color.orange, in: Capsule())
                     }
 
                     ForEach(feedbackMessages, id: \.self) { msg in
@@ -559,7 +590,7 @@ struct ObjectCaptureFlowView: View {
                 result.append("Se necesita más iluminación")
             case .outOfFieldOfView:
                 result.append("Centra el objeto en la pantalla")
-            @unknown default:
+            default:
                 break
             }
         }
@@ -572,3 +603,4 @@ struct ObjectCaptureFlowView: View {
         return f.string(from: Date())
     }
 }
+#endif

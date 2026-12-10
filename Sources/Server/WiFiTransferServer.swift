@@ -299,7 +299,7 @@ final class WiFiTransferServer: ObservableObject {
 
     // MARK: - Helpers
 
-    private nonisolated static func isSafePathComponent(_ component: String) -> Bool {
+    nonisolated static func isSafePathComponent(_ component: String) -> Bool {
         !component.isEmpty
             && component != "."
             && component != ".."
@@ -307,7 +307,7 @@ final class WiFiTransferServer: ObservableObject {
             && !component.contains("\\")
     }
 
-    private nonisolated static func buildDashboardHTML(scansRoot: URL) -> String {
+    nonisolated static func buildDashboardHTML(scansRoot: URL) -> String {
         let fm = FileManager.default
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
@@ -414,7 +414,7 @@ final class WiFiTransferServer: ObservableObject {
         """
     }
 
-    private nonisolated static func escapeHTML(_ text: String) -> String {
+    nonisolated static func escapeHTML(_ text: String) -> String {
         text
             .replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "<", with: "&lt;")

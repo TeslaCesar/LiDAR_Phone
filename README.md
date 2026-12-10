@@ -8,14 +8,17 @@ App nativa de iOS diseñada para aprovechar al máximo el sensor **LiDAR** del *
 
 1. **Escaneo LiDAR en tiempo real (`ARKit`)**
    - Visualización de malla 3D en vivo sobre la cámara.
-   - Conteo de vértices, triángulos y dimensiones aproximadas en centímetros.
-   - Filtro inteligente opcional para **quitar piso, paredes y techo** usando la clasificación de `ARKit`.
-   - Muestreo de color de vértices desde la cámara trasera y monitor térmico del dispositivo.
+   - Conteo de vértices, triángulos, distancia central y confianza de profundidad en vivo (`Alta` / `Media` / `Baja`).
+   - Alertas de rango óptimo (`0.5–3.5 m`), aviso de posible drift si recorres `> 12 m`, alerta térmica y filtro opcional para ruido lejano (`> 4.0 m`) y para **quitar piso, paredes y techo**.
+   - Muestreo de color de vértices desde la cámara trasera.
 
 2. **Object Capture on-device (`RealityKit` · iOS 17+)**
    - Escaneo guiado de objetos con aislamiento automático de fondo (mesa/piso).
-   - Combina el LiDAR (escala real) + fotos para generar mallas con **texturas PBR fotorrealistas** directo en el iPhone.
-   - Gestión segura de memoria para dispositivos de 6 GB de RAM.
+   - Recomendado para piezas `< 10 cm` o cuando necesitas **texturas PBR fotorrealistas** directo en el iPhone.
+   - Gestión segura de memoria para dispositivos de 6 GB de RAM (alerta sobre 150 fotos).
+
+3. **Suite automatizada SDET (`LidarForgeTests`)**
+   - Pruebas unitarias en Simulador iOS dentro de GitHub Actions que verifican: layout de vértices (`PackedVertex` 24 bytes), exportación exacta binaria STL/OBJ/PLY/USDZ, reparación *watertight* (`MDLVoxelArray`), persistencia en `ScanStore` y protección contra Path Traversal / XSS en el servidor Wi-Fi.
 
 3. **Exportación universal libre de pagos**
    - **USDZ** (compatible con Apple QuickLook / AR, Reality Composer y Blender).

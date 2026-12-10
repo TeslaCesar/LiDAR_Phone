@@ -10,6 +10,7 @@ struct LiDARScannerView: View {
     @State private var showSaveSheet = false
     @State private var scanName = ""
     @State private var excludeFloorAndWalls = false
+    @State private var limitRangeTo4m = true
     @State private var isSaving = false
     @State private var saveAlertMessage: String?
 
@@ -21,6 +22,14 @@ struct LiDARScannerView: View {
 
                 VStack(spacing: 12) {
                     topHUD
+                    if let guidance = controller.rangeGuidance {
+                        Label(guidance, systemImage: "ruler")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(Color.orange, in: Capsule())
+                    }
                     if let warning = controller.thermalWarning {
                         Label(warning, systemImage: "thermometer.high")
                             .font(.caption.weight(.semibold))
@@ -87,15 +96,26 @@ struct LiDARScannerView: View {
                 }
             }
 
-            HStack(spacing: 14) {
+            HStack(spacing: 12) {
                 statPill(title: "Vértices", value: formatCount(controller.vertexCount))
                 statPill(title: "Triángulos", value: formatCount(controller.faceCount))
-                statPill(title: "Tamaño aprox.", value: controller.dimensionsText)
+                statPill(title: "Distancia · Conf.", value: centerTelemetryText)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+            Text("Volumen aprox.: \(controller.dimensionsText)")
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
         }
+    }
+
+    private var centerTelemetryText: String {
+        guard let d = controller.centerDistanceMeters else {
+            return "— · \(controller.depthConfidenceLabel)"
+        }
+        return String(format: "%.2f m · %@", d, controller.depthConfidenceLabel)
     }
 
     private func statPill(title: String, value: String) -> some View {
@@ -177,10 +197,11 @@ struct LiDARScannerView: View {
 
                 Section {
                     Toggle("Quitar piso, paredes y techo", isOn: $excludeFloorAndWalls)
+                    Toggle("Filtrar ruido lejano (> 4.0 m)", isOn: $limitRangeTo4m)
                 } header: {
-                    Text("Filtro inteligente LiDAR")
+                    Text("Filtros inteligentes LiDAR")
                 } footer: {
-                    Text("Usa la clasificación automática de ARKit para aislar muebles u objetos del entorno.")
+                    Text("Descarta triángulos lejanos (> 4.0 m) donde el sensor dToF pierde precisión. Para piezas < 10 cm usa la pestaña Objeto 3D.")
                 }
 
                 Section {
@@ -233,8 +254,9 @@ struct LiDARScannerView: View {
         isSaving = true
         let name = scanName.trimmingCharacters(in: .whitespacesAndNewlines)
         let exclude = excludeFloorAndWalls
+        let maxRange: Float? = limitRangeTo4m ? 4.0 : nil
 
-        let rawMesh = controller.buildMeshData(excludeFloorAndWalls: exclude)
+        let rawMesh = controller.buildMeshData(excludeFloorAndWalls: exclude, maxRangeMeters: maxRange)
         guard !rawMesh.isEmpty else {
             isSaving = false
             showSaveSheet = false

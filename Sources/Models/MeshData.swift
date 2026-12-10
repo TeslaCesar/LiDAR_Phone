@@ -52,12 +52,19 @@ struct MeshData {
     static func from(
         anchors: [ARMeshAnchor],
         excludeFloorAndWalls: Bool = false,
+        maxRangeMeters: Float? = nil,
         cameraFrame: ARFrame? = nil
     ) -> MeshData {
         var allVertices: [SIMD3<Float>] = []
         var allNormals: [SIMD3<Float>] = []
         var allColors: [SIMD3<Float>] = []
         var allFaces: [SIMD3<UInt32>] = []
+
+        let cameraOrigin: SIMD3<Float> = {
+            guard let frame = cameraFrame else { return .zero }
+            let col = frame.camera.transform.columns.3
+            return SIMD3<Float>(col.x, col.y, col.z)
+        }()
 
         let pixelSampler = cameraFrame.flatMap { FrameColorSampler(frame: $0) }
         defer { pixelSampler?.unlock() }
@@ -94,19 +101,27 @@ struct MeshData {
             // Track which local vertices are actually referenced after classification filtering.
             var localToGlobal = [Int](repeating: -1, count: vertexCount)
 
+            func worldPosition(for localIdx: Int) -> SIMD3<Float> {
+                let vAddr = vertexPtr.advanced(by: vertexOffset + localIdx * vertexStride)
+                let lx = vAddr.loadUnaligned(fromByteOffset: 0, as: Float.self)
+                let ly = vAddr.loadUnaligned(fromByteOffset: 4, as: Float.self)
+                let lz = vAddr.loadUnaligned(fromByteOffset: 8, as: Float.self)
+                let worldPos4 = transform * SIMD4<Float>(lx, ly, lz, 1.0)
+                return SIMD3<Float>(worldPos4.x, worldPos4.y, worldPos4.z)
+            }
+
             func globalIndex(for localIdx: Int) -> UInt32 {
                 if localToGlobal[localIdx] != -1 {
                     return UInt32(localToGlobal[localIdx])
                 }
 
-                let vAddr = vertexPtr.advanced(by: vertexOffset + localIdx * vertexStride)
-                let localPos = vAddr.assumingMemoryBound(to: SIMD3<Float>.self).pointee
-                let worldPos4 = transform * SIMD4<Float>(localPos, 1.0)
-                let worldPos = SIMD3<Float>(worldPos4.x, worldPos4.y, worldPos4.z)
+                let worldPos = worldPosition(for: localIdx)
 
                 let nAddr = normalPtr.advanced(by: normalOffset + localIdx * normalStride)
-                let localNorm = nAddr.assumingMemoryBound(to: SIMD3<Float>.self).pointee
-                let worldNorm = simd_normalize(normalMatrix * localNorm)
+                let nx = nAddr.loadUnaligned(fromByteOffset: 0, as: Float.self)
+                let ny = nAddr.loadUnaligned(fromByteOffset: 4, as: Float.self)
+                let nz = nAddr.loadUnaligned(fromByteOffset: 8, as: Float.self)
+                let worldNorm = simd_normalize(normalMatrix * SIMD3<Float>(nx, ny, nz))
                 let safeNorm = worldNorm.x.isNaN ? SIMD3<Float>(0, 1, 0) : worldNorm
 
                 let color = pixelSampler?.sampleColor(atWorldPosition: worldPos) ?? SIMD3<Float>(0.76, 0.80, 0.84)
@@ -125,7 +140,7 @@ struct MeshData {
                    let cPtr = classificationPtr,
                    f < cSrc.count {
                     let classAddr = cPtr.advanced(by: cSrc.offset + f * cSrc.stride)
-                    let rawClass = classAddr.assumingMemoryBound(to: UInt8.self).pointee
+                    let rawClass = classAddr.loadUnaligned(fromByteOffset: 0, as: UInt8.self)
                     if let classification = ARMeshClassification(rawValue: Int(rawClass)) {
                         if classification == .floor || classification == .wall || classification == .ceiling {
                             continue
@@ -138,16 +153,27 @@ struct MeshData {
                 let i1: Int
                 let i2: Int
                 if bytesPerIndex == 4 {
-                    i0 = Int(facePtr.advanced(by: baseByte).assumingMemoryBound(to: UInt32.self).pointee)
-                    i1 = Int(facePtr.advanced(by: baseByte + 4).assumingMemoryBound(to: UInt32.self).pointee)
-                    i2 = Int(facePtr.advanced(by: baseByte + 8).assumingMemoryBound(to: UInt32.self).pointee)
+                    i0 = Int(facePtr.loadUnaligned(fromByteOffset: baseByte, as: UInt32.self))
+                    i1 = Int(facePtr.loadUnaligned(fromByteOffset: baseByte + 4, as: UInt32.self))
+                    i2 = Int(facePtr.loadUnaligned(fromByteOffset: baseByte + 8, as: UInt32.self))
                 } else {
-                    i0 = Int(facePtr.advanced(by: baseByte).assumingMemoryBound(to: UInt16.self).pointee)
-                    i1 = Int(facePtr.advanced(by: baseByte + 2).assumingMemoryBound(to: UInt16.self).pointee)
-                    i2 = Int(facePtr.advanced(by: baseByte + 4).assumingMemoryBound(to: UInt16.self).pointee)
+                    i0 = Int(facePtr.loadUnaligned(fromByteOffset: baseByte, as: UInt16.self))
+                    i1 = Int(facePtr.loadUnaligned(fromByteOffset: baseByte + 2, as: UInt16.self))
+                    i2 = Int(facePtr.loadUnaligned(fromByteOffset: baseByte + 4, as: UInt16.self))
                 }
 
                 guard i0 < vertexCount, i1 < vertexCount, i2 < vertexCount else { continue }
+
+                if let maxRange = maxRangeMeters {
+                    let p0 = worldPosition(for: i0)
+                    let p1 = worldPosition(for: i1)
+                    let p2 = worldPosition(for: i2)
+                    let centroid = (p0 + p1 + p2) / 3.0
+                    if simd_distance(centroid, cameraOrigin) > maxRange {
+                        continue
+                    }
+                }
+
                 let g0 = globalIndex(for: i0)
                 let g1 = globalIndex(for: i1)
                 let g2 = globalIndex(for: i2)
@@ -279,9 +305,11 @@ struct MeshData {
                 case .uInt16:
                     return UInt32(idxPtr.load(fromByteOffset: position * 2, as: UInt16.self))
                 case .uInt32:
-                    return idxPtr.load(fromByteOffset: position * 4, as: UInt32.self)
+                    return idxPtr.loadUnaligned(fromByteOffset: position * 4, as: UInt32.self)
+                case .invalid:
+                    return 0
                 @unknown default:
-                    return UInt32(idxPtr.load(fromByteOffset: position * 2, as: UInt16.self))
+                    return UInt32(idxPtr.loadUnaligned(fromByteOffset: position * 2, as: UInt16.self))
                 }
             }
 

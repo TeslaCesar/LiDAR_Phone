@@ -147,7 +147,7 @@ enum MeshExporter {
         )
         descriptor.layouts[0] = MDLVertexBufferLayout(stride: MemoryLayout<PackedVertex>.stride)
 
-        let scattering = MDLPhysicallyBasedScatteringFunction()
+        let scattering = MDLPhysicallyPlausibleScatteringFunction()
         scattering.baseColor.float3Value = SIMD3<Float>(0.78, 0.82, 0.86)
         scattering.roughness.floatValue = 0.55
         scattering.metallic.floatValue = 0.05
