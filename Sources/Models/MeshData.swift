@@ -408,9 +408,9 @@ private final class FrameColorSampler {
         self.width = CVPixelBufferGetWidth(pb)
         self.height = CVPixelBufferGetHeight(pb)
         self.cameraToWorldInverse = simd_inverse(frame.camera.transform)
-        self.yPtr = yBase.assumingMemoryBound(to: UInt8.self)
+        self.yPtr = UnsafePointer(yBase.assumingMemoryBound(to: UInt8.self))
         self.yBytesPerRow = CVPixelBufferGetBytesPerRowOfPlane(pb, 0)
-        self.uvPtr = uvBase.assumingMemoryBound(to: UInt8.self)
+        self.uvPtr = UnsafePointer(uvBase.assumingMemoryBound(to: UInt8.self))
         self.uvBytesPerRow = CVPixelBufferGetBytesPerRowOfPlane(pb, 1)
     }
 
