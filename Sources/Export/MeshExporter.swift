@@ -1,5 +1,7 @@
 import Foundation
 import ModelIO
+import SceneKit
+import SceneKit.ModelIO
 import simd
 
 enum ExportFormat: String, CaseIterable, Identifiable {
@@ -171,15 +173,35 @@ enum MeshExporter {
 
     // MARK: - Exporters
 
-    static func exportUSDZ(meshData: MeshData, to url: URL) throws {
-        guard MDLAsset.canExportFileExtension("usdz") else {
-            throw MeshExportError.formatNotSupported("usdz")
+    private static func fileHasContent(_ url: URL) -> Bool {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let size = attrs[.size] as? Int64 else {
+            return false
         }
+        return size > 0
+    }
+
+    static func exportUSDZ(meshData: MeshData, to url: URL) throws {
         let allocator = MDLMeshBufferDataAllocator()
         let asset = MDLAsset(bufferAllocator: allocator)
         let mesh = try makeMDLMesh(from: meshData)
         asset.add(mesh)
-        try asset.export(to: url)
+
+        if MDLAsset.canExportFileExtension("usdz") {
+            try? asset.export(to: url)
+            if fileHasContent(url) {
+                return
+            }
+        }
+
+        try? FileManager.default.removeItem(at: url)
+        let scene = SCNScene(mdlAsset: asset)
+        let ok = scene.write(to: url, options: nil, delegate: nil, progressHandler: nil)
+        if ok && fileHasContent(url) {
+            return
+        }
+
+        throw MeshExportError.formatNotSupported("usdz")
     }
 
     static func exportOBJFromAsset(usdzURL: URL, to objURL: URL) throws {

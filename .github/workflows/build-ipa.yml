@@ -28,7 +28,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Show Xcode version
         run: xcodebuild -version
@@ -55,6 +55,7 @@ jobs:
             | tee test.log
 
       - name: Build unsigned iOS app
+        if: success() || failure()
         timeout-minutes: 15
         run: |
           set -o pipefail

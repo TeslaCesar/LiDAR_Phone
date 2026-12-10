@@ -274,8 +274,14 @@ struct LiDARScannerView: View {
 
             Task.detached(priority: .userInitiated) {
                 do {
-                    try MeshExporter.exportUSDZ(meshData: centered, to: usdzURL)
                     try MeshExporter.exportOBJ(meshData: centered, to: objURL)
+
+                    var primary = "model.usdz"
+                    do {
+                        try MeshExporter.exportUSDZ(meshData: centered, to: usdzURL)
+                    } catch {
+                        primary = "model.obj"
+                    }
 
                     let meta = ScanMetadata(
                         folderName: folder.folderName,
@@ -286,8 +292,11 @@ struct LiDARScannerView: View {
                         widthMeters: size.x,
                         heightMeters: size.y,
                         depthMeters: size.z,
-                        primaryFileName: "model.usdz"
+                        primaryFileName: primary
                     )
+                    let successMsg = (primary == "model.usdz")
+                        ? "Modelo '\(name)' guardado en USDZ y OBJ. Ya puedes verlo en Galería o enviarlo a tu PC."
+                        : "Modelo '\(name)' guardado en OBJ (USDZ no disponible en este dispositivo)."
 
                     await MainActor.run {
                         do {
@@ -295,7 +304,7 @@ struct LiDARScannerView: View {
                             UINotificationFeedbackGenerator().notificationOccurred(.success)
                             isSaving = false
                             showSaveSheet = false
-                            saveAlertMessage = "Modelo '\(name)' guardado en USDZ y OBJ. Ya puedes verlo en Galería o enviarlo a tu PC."
+                            saveAlertMessage = successMsg
                         } catch {
                             isSaving = false
                             saveAlertMessage = "Error guardando metadata: \(error.localizedDescription)"
