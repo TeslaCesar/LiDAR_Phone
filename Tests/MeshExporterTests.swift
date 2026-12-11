@@ -1,4 +1,5 @@
 import XCTest
+import SceneKit
 import simd
 
 final class MeshExporterTests: XCTestCase {
@@ -113,6 +114,15 @@ final class MeshExporterTests: XCTestCase {
         try MeshExporter.exportBinarySTL(meshData: repaired, to: stlURL)
         let data = try Data(contentsOf: stlURL)
         XCTAssertEqual(data.count, 84 + repaired.faces.count * 50)
+    }
+
+    func testSCNGeometryIncludesVertexColorSource() throws {
+        let cube = makeUnitCube(includeColors: true)
+        let geometry = try MeshExporter.makeSCNGeometry(from: cube)
+        XCTAssertFalse(geometry.sources(for: .vertex).isEmpty)
+        XCTAssertFalse(geometry.sources(for: .normal).isEmpty)
+        XCTAssertFalse(geometry.sources(for: .color).isEmpty)
+        XCTAssertEqual(geometry.materials.first?.isDoubleSided, true)
     }
 
     func testEmptyMeshThrowsError() throws {

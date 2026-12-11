@@ -35,6 +35,7 @@ targets:
     deploymentTarget: "14.0"
     sources:
       - path: Tests
+      - path: Sources/Utils/AppLogger.swift
       - path: Sources/Models/ScanMetadata.swift
       - path: Sources/Models/MeshData.swift
       - path: Sources/Export/MeshExporter.swift

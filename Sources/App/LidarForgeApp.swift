@@ -9,6 +9,13 @@ struct LidarForgeApp: App {
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
     }
 
+    init() {
+        if !isRunningUnitTests {
+            let memText = AppLogger.freeMemoryMB().map { "\($0) MB libres" } ?? "N/A"
+            AppLogger.log("App", "LidarForge iniciado (\(memText))")
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
             if isRunningUnitTests {

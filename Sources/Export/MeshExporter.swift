@@ -3,6 +3,17 @@ import ModelIO
 import SceneKit
 import SceneKit.ModelIO
 import simd
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
+
+private struct PackedVec3 {
+    var x: Float
+    var y: Float
+    var z: Float
+}
 
 enum ExportFormat: String, CaseIterable, Identifiable {
     case usdz
@@ -181,24 +192,126 @@ enum MeshExporter {
         return size > 0
     }
 
-    static func exportUSDZ(meshData: MeshData, to url: URL) throws {
-        let allocator = MDLMeshBufferDataAllocator()
-        let asset = MDLAsset(bufferAllocator: allocator)
-        let mesh = try makeMDLMesh(from: meshData)
-        asset.add(mesh)
+    static func makeSCNGeometry(from meshData: MeshData) throws -> SCNGeometry {
+        guard !meshData.isEmpty else { throw MeshExportError.emptyMesh }
 
+        let vertexCount = meshData.vertices.count
+        var packedPositions = [PackedVec3]()
+        packedPositions.reserveCapacity(vertexCount)
+        for v in meshData.vertices {
+            packedPositions.append(PackedVec3(x: v.x, y: v.y, z: v.z))
+        }
+        let posData = packedPositions.withUnsafeBytes { Data($0) }
+        let vertexSource = SCNGeometrySource(
+            data: posData,
+            semantic: .vertex,
+            vectorCount: vertexCount,
+            usesFloatComponents: true,
+            componentsPerVector: 3,
+            bytesPerComponent: MemoryLayout<Float>.stride,
+            dataOffset: 0,
+            dataStride: MemoryLayout<PackedVec3>.stride
+        )
+
+        var sources: [SCNGeometrySource] = [vertexSource]
+
+        let hasNormals = meshData.normals.count == vertexCount
+        var packedNormals = [PackedVec3]()
+        packedNormals.reserveCapacity(vertexCount)
+        for i in 0..<vertexCount {
+            let n = hasNormals ? meshData.normals[i] : SIMD3<Float>(0, 1, 0)
+            packedNormals.append(PackedVec3(x: n.x, y: n.y, z: n.z))
+        }
+        let normData = packedNormals.withUnsafeBytes { Data($0) }
+        let normalSource = SCNGeometrySource(
+            data: normData,
+            semantic: .normal,
+            vectorCount: vertexCount,
+            usesFloatComponents: true,
+            componentsPerVector: 3,
+            bytesPerComponent: MemoryLayout<Float>.stride,
+            dataOffset: 0,
+            dataStride: MemoryLayout<PackedVec3>.stride
+        )
+        sources.append(normalSource)
+
+        let hasColors = meshData.colors?.count == vertexCount
+        if hasColors, let colors = meshData.colors {
+            var packedColors = [PackedVec3]()
+            packedColors.reserveCapacity(vertexCount)
+            for c in colors {
+                packedColors.append(PackedVec3(x: c.x, y: c.y, z: c.z))
+            }
+            let colorData = packedColors.withUnsafeBytes { Data($0) }
+            let colorSource = SCNGeometrySource(
+                data: colorData,
+                semantic: .color,
+                vectorCount: vertexCount,
+                usesFloatComponents: true,
+                componentsPerVector: 3,
+                bytesPerComponent: MemoryLayout<Float>.stride,
+                dataOffset: 0,
+                dataStride: MemoryLayout<PackedVec3>.stride
+            )
+            sources.append(colorSource)
+        }
+
+        var indices = [UInt32]()
+        indices.reserveCapacity(meshData.faces.count * 3)
+        for f in meshData.faces {
+            indices.append(f.x)
+            indices.append(f.y)
+            indices.append(f.z)
+        }
+        let indexData = indices.withUnsafeBytes { Data($0) }
+        let element = SCNGeometryElement(
+            data: indexData,
+            primitiveType: .triangles,
+            primitiveCount: meshData.faces.count,
+            bytesPerIndex: MemoryLayout<UInt32>.stride
+        )
+
+        let geometry = SCNGeometry(sources: sources, elements: [element])
+        let material = SCNMaterial()
+        material.isDoubleSided = true
+        material.lightingModel = .physicallyBased
+        material.roughness.contents = 0.75
+        material.metalness.contents = 0.05
+        #if canImport(UIKit)
+        material.diffuse.contents = hasColors
+            ? UIColor.white
+            : UIColor(red: 0.78, green: 0.82, blue: 0.86, alpha: 1.0)
+        #elseif canImport(AppKit)
+        material.diffuse.contents = hasColors
+            ? NSColor.white
+            : NSColor(red: 0.78, green: 0.82, blue: 0.86, alpha: 1.0)
+        #endif
+        geometry.materials = [material]
+        return geometry
+    }
+
+    static func exportUSDZ(meshData: MeshData, to url: URL) throws {
+        try? FileManager.default.removeItem(at: url)
+
+        // Prefer SceneKit export first so per-vertex colors and double-sided shading persist in USDZ
+        let geometry = try makeSCNGeometry(from: meshData)
+        let scene = SCNScene()
+        scene.rootNode.addChildNode(SCNNode(geometry: geometry))
+        let ok = scene.write(to: url, options: nil, delegate: nil, progressHandler: nil)
+        if ok && fileHasContent(url) {
+            return
+        }
+
+        try? FileManager.default.removeItem(at: url)
         if MDLAsset.canExportFileExtension("usdz") {
+            let allocator = MDLMeshBufferDataAllocator()
+            let asset = MDLAsset(bufferAllocator: allocator)
+            let mesh = try makeMDLMesh(from: meshData)
+            asset.add(mesh)
             try? asset.export(to: url)
             if fileHasContent(url) {
                 return
             }
-        }
-
-        try? FileManager.default.removeItem(at: url)
-        let scene = SCNScene(mdlAsset: asset)
-        let ok = scene.write(to: url, options: nil, delegate: nil, progressHandler: nil)
-        if ok && fileHasContent(url) {
-            return
         }
 
         throw MeshExportError.formatNotSupported("usdz")

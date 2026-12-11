@@ -41,6 +41,8 @@ struct ObjectCaptureFlowView: View {
     @State private var feedbackMessages: [String] = []
     @State private var shotsTaken: Int = 0
     @State private var completedPass: Bool = false
+    @State private var isObjectNotFlippable: Bool = false
+    @State private var isTransitioning: Bool = false
 
     @State private var objectName: String = ""
     @State private var tempRootURL: URL?
@@ -212,8 +214,16 @@ struct ObjectCaptureFlowView: View {
                     .background(.ultraThinMaterial, in: Capsule())
 
                 Button {
+                    guard !isTransitioning else { return }
+                    guard case .ready = activeSession.state else {
+                        AppLogger.log("ObjectCapture", "Ignored startDetecting: state=\(String(describing: activeSession.state))")
+                        return
+                    }
+                    isTransitioning = true
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    _ = activeSession.startDetecting()
+                    let ok = activeSession.startDetecting()
+                    AppLogger.log("ObjectCapture", "Tap Detectar objeto -> ok=\(ok)")
+                    releaseTransitionLockSoon()
                 } label: {
                     Text("Detectar objeto")
                         .font(.headline)
@@ -222,6 +232,7 @@ struct ObjectCaptureFlowView: View {
                         .frame(height: 54)
                         .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
+                .disabled(isTransitioning)
 
             case .detecting:
                 Text("Ajusta la caja alrededor del objeto")
@@ -231,8 +242,16 @@ struct ObjectCaptureFlowView: View {
                     .background(.ultraThinMaterial, in: Capsule())
 
                 Button {
+                    guard !isTransitioning else { return }
+                    guard case .detecting = activeSession.state else {
+                        AppLogger.log("ObjectCapture", "Ignored startCapturing: state=\(String(describing: activeSession.state))")
+                        return
+                    }
+                    isTransitioning = true
                     UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
                     activeSession.startCapturing()
+                    AppLogger.log("ObjectCapture", "Tap Iniciar escaneo")
+                    releaseTransitionLockSoon()
                 } label: {
                     Text("Iniciar escaneo")
                         .font(.headline)
@@ -241,22 +260,69 @@ struct ObjectCaptureFlowView: View {
                         .frame(height: 54)
                         .background(Color.green, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
+                .disabled(isTransitioning)
 
             case .capturing:
                 if completedPass {
                     HStack(spacing: 12) {
-                        Button {
-                            activeSession.beginNewScanPassAfterFlip()
-                        } label: {
-                            Text("Voltear y otra pasada")
-                                .font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 52)
-                                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        if !isObjectNotFlippable {
+                            Button {
+                                guard !isTransitioning else { return }
+                                guard case .capturing = activeSession.state,
+                                      activeSession.userCompletedScanPass,
+                                      !activeSession.feedback.contains(.objectNotFlippable) else {
+                                    AppLogger.log("ObjectCapture", "Ignored beginNewScanPassAfterFlip: state=\(String(describing: activeSession.state)), completedPass=\(activeSession.userCompletedScanPass)")
+                                    return
+                                }
+                                isTransitioning = true
+                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                activeSession.beginNewScanPassAfterFlip()
+                                completedPass = false
+                                AppLogger.log("ObjectCapture", "Tap Voltear y otra pasada (shots=\(shotsTaken))")
+                                releaseTransitionLockSoon()
+                            } label: {
+                                Text("Voltear y otra pasada")
+                                    .font(.subheadline.weight(.semibold))
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 52)
+                                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            }
+                            .disabled(isTransitioning)
+                        } else {
+                            Button {
+                                guard !isTransitioning else { return }
+                                guard case .capturing = activeSession.state,
+                                      activeSession.userCompletedScanPass else {
+                                    AppLogger.log("ObjectCapture", "Ignored beginNewScanPass: state=\(String(describing: activeSession.state))")
+                                    return
+                                }
+                                isTransitioning = true
+                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                activeSession.beginNewScanPass()
+                                completedPass = false
+                                AppLogger.log("ObjectCapture", "Tap Otra pasada sin voltear (shots=\(shotsTaken))")
+                                releaseTransitionLockSoon()
+                            } label: {
+                                Text("Otra pasada (sin voltear)")
+                                    .font(.subheadline.weight(.semibold))
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 52)
+                                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            }
+                            .disabled(isTransitioning)
                         }
 
                         Button {
+                            guard !isTransitioning else { return }
+                            guard case .capturing = activeSession.state else {
+                                AppLogger.log("ObjectCapture", "Ignored finish(completedPass): state=\(String(describing: activeSession.state))")
+                                return
+                            }
+                            isTransitioning = true
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                             activeSession.finish()
+                            AppLogger.log("ObjectCapture", "Tap Procesar 3D (shots=\(shotsTaken))")
+                            releaseTransitionLockSoon()
                         } label: {
                             Text("Procesar 3D")
                                 .font(.headline)
@@ -265,6 +331,7 @@ struct ObjectCaptureFlowView: View {
                                 .frame(height: 52)
                                 .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         }
+                        .disabled(isTransitioning)
                     }
                 } else {
                     HStack(spacing: 12) {
@@ -276,7 +343,16 @@ struct ObjectCaptureFlowView: View {
 
                         if shotsTaken >= 18 {
                             Button {
+                                guard !isTransitioning else { return }
+                                guard case .capturing = activeSession.state else {
+                                    AppLogger.log("ObjectCapture", "Ignored finish(early): state=\(String(describing: activeSession.state))")
+                                    return
+                                }
+                                isTransitioning = true
+                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                                 activeSession.finish()
+                                AppLogger.log("ObjectCapture", "Tap Finalizar anticipado (shots=\(shotsTaken))")
+                                releaseTransitionLockSoon()
                             } label: {
                                 Text("Finalizar")
                                     .font(.subheadline.weight(.bold))
@@ -285,6 +361,7 @@ struct ObjectCaptureFlowView: View {
                                     .padding(.vertical, 12)
                                     .background(Color.accentColor, in: Capsule())
                             }
+                            .disabled(isTransitioning)
                         }
                     }
                 }
@@ -438,10 +515,21 @@ struct ObjectCaptureFlowView: View {
         self.captureState = newSession.state
         self.shotsTaken = 0
         self.completedPass = false
+        self.isObjectNotFlippable = false
+        self.isTransitioning = false
         self.feedbackMessages = []
         self.phase = .capturing
+        let mem = AppLogger.freeMemoryMB().map { "\($0) MB" } ?? "N/A"
+        AppLogger.log("ObjectCapture", "Sesión iniciada (RAM libre=\(mem))")
 
         startMonitoring(activeSession: newSession, imagesDir: imagesDir, checkpointsDir: checkpointsDir)
+    }
+
+    private func releaseTransitionLockSoon() {
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            isTransitioning = false
+        }
     }
 
     private func startMonitoring(
@@ -450,25 +538,36 @@ struct ObjectCaptureFlowView: View {
         checkpointsDir: URL
     ) {
         monitorTask?.cancel()
+        var lastLoggedState = ""
         monitorTask = Task { @MainActor in
             while !Task.isCancelled && self.session === activeSession {
                 self.captureState = activeSession.state
                 self.shotsTaken = activeSession.numberOfShotsTaken
                 self.completedPass = activeSession.userCompletedScanPass
+                self.isObjectNotFlippable = activeSession.feedback.contains(.objectNotFlippable)
                 self.feedbackMessages = Self.translateFeedback(activeSession.feedback)
+
+                let stateStr = String(describing: activeSession.state)
+                if stateStr != lastLoggedState {
+                    lastLoggedState = stateStr
+                    let mem = AppLogger.freeMemoryMB().map { "\($0) MB" } ?? "N/A"
+                    AppLogger.log("ObjectCapture", "Estado -> \(stateStr) (shots=\(self.shotsTaken), RAM=\(mem))")
+                }
 
                 switch activeSession.state {
                 case .completed:
                     // Critical for 6 GB RAM (iPhone 12 Pro Max): release ARKit/camera session before photogrammetry.
                     self.session = nil
                     self.phase = .reconstructing(progress: 0.0)
-                    try? await Task.sleep(nanoseconds: 350_000_000)
+                    AppLogger.log("ObjectCapture", "Captura completada, liberando cámara 1.0s antes de reconstruir")
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
                     await runPhotogrammetry(imagesDir: imagesDir, checkpointsDir: checkpointsDir)
                     return
 
                 case .failed(let error):
                     self.session = nil
                     cleanupTempWorkspace()
+                    AppLogger.log("ObjectCapture", "Sesión falló: \(error.localizedDescription)")
                     self.phase = .failed(error.localizedDescription)
                     return
 
@@ -476,7 +575,7 @@ struct ObjectCaptureFlowView: View {
                     break
                 }
 
-                try? await Task.sleep(nanoseconds: 200_000_000)
+                try? await Task.sleep(nanoseconds: 150_000_000)
             }
         }
     }
@@ -491,67 +590,59 @@ struct ObjectCaptureFlowView: View {
             folder = try store.createScanFolder(name: finalName)
         } catch {
             cleanupTempWorkspace()
+            AppLogger.log("ObjectCapture", "Error creando carpeta destino: \(error.localizedDescription)")
             phase = .failed("Error creando carpeta destino: \(error.localizedDescription)")
             return
         }
 
         let outputUSDZ = folder.url.appendingPathComponent("model.usdz")
+        let memBefore = AppLogger.freeMemoryMB().map { "\($0) MB" } ?? "N/A"
+        AppLogger.log("ObjectCapture", "Iniciando PhotogrammetrySession (RAM libre=\(memBefore))")
 
         reconstructionTask = Task.detached(priority: .userInitiated) {
             do {
-                var pgConfig = PhotogrammetrySession.Configuration()
-                pgConfig.checkpointDirectory = checkpointsDir
-
-                let pgSession = try PhotogrammetrySession(input: imagesDir, configuration: pgConfig)
-                try pgSession.process(requests: [.modelFile(url: outputUSDZ, detail: .reduced)])
-
-                for try await output in pgSession.outputs {
-                    if Task.isCancelled {
-                        pgSession.cancel()
-                        break
+                // Run PhotogrammetrySession inside a scoped helper so it deallocates before MeshData.from parses the USDZ
+                try await Self.executePhotogrammetry(
+                    imagesDir: imagesDir,
+                    checkpointsDir: checkpointsDir,
+                    outputUSDZ: outputUSDZ
+                ) { fraction in
+                    await MainActor.run {
+                        self.phase = .reconstructing(progress: fraction)
                     }
-                    switch output {
-                    case .requestProgress(_, let fraction):
-                        await MainActor.run {
-                            self.phase = .reconstructing(progress: fraction)
-                        }
-                    case .requestError(_, let error):
-                        throw error
-                    case .processingComplete:
-                        let mesh = (try? MeshData.from(url: outputUSDZ)) ?? MeshData(vertices: [], normals: [], colors: nil, faces: [])
-                        let size = mesh.boundingBox.size
-                        let meta = ScanMetadata(
-                            folderName: folder.folderName,
-                            name: finalName,
-                            mode: .objectCapture,
-                            vertexCount: mesh.vertices.count,
-                            faceCount: mesh.faces.count,
-                            widthMeters: size.x,
-                            heightMeters: size.y,
-                            depthMeters: size.z,
-                            primaryFileName: "model.usdz"
-                        )
-                        await MainActor.run {
-                            do {
-                                try store.saveMetadata(meta)
-                                cleanupTempWorkspace()
-                                UINotificationFeedbackGenerator().notificationOccurred(.success)
-                                self.phase = .completed(meta)
-                            } catch {
-                                self.phase = .failed("Modelo generado pero falló metadata: \(error.localizedDescription)")
-                            }
-                        }
-                        return
-                    case .processingCancelled:
-                        throw CancellationError()
-                    default:
-                        break
+                }
+
+                let mesh = (try? MeshData.from(url: outputUSDZ)) ?? MeshData(vertices: [], normals: [], colors: nil, faces: [])
+                let size = mesh.boundingBox.size
+                let meta = ScanMetadata(
+                    folderName: folder.folderName,
+                    name: finalName,
+                    mode: .objectCapture,
+                    vertexCount: mesh.vertices.count,
+                    faceCount: mesh.faces.count,
+                    widthMeters: size.x,
+                    heightMeters: size.y,
+                    depthMeters: size.z,
+                    primaryFileName: "model.usdz"
+                )
+                await MainActor.run {
+                    do {
+                        try store.saveMetadata(meta)
+                        cleanupTempWorkspace()
+                        AppLogger.log("ObjectCapture", "Modelo '\(finalName)' completado (\(meta.faceCount) caras)")
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                        self.phase = .completed(meta)
+                    } catch {
+                        AppLogger.log("ObjectCapture", "Error guardando metadata: \(error.localizedDescription)")
+                        self.phase = .failed("Modelo generado pero falló metadata: \(error.localizedDescription)")
                     }
                 }
             } catch is CancellationError {
                 try? FileManager.default.removeItem(at: folder.url)
+                AppLogger.log("ObjectCapture", "Reconstrucción cancelada por usuario")
             } catch {
                 try? FileManager.default.removeItem(at: folder.url)
+                AppLogger.log("ObjectCapture", "Error en Photogrammetry: \(error.localizedDescription)")
                 await MainActor.run {
                     cleanupTempWorkspace()
                     self.phase = .failed("Error en reconstrucción 3D: \(error.localizedDescription)")
@@ -560,12 +651,52 @@ struct ObjectCaptureFlowView: View {
         }
     }
 
+    private static func executePhotogrammetry(
+        imagesDir: URL,
+        checkpointsDir: URL,
+        outputUSDZ: URL,
+        onProgress: @escaping @Sendable (Double) async -> Void
+    ) async throws {
+        var pgConfig = PhotogrammetrySession.Configuration()
+        pgConfig.checkpointDirectory = checkpointsDir
+
+        let pgSession = try PhotogrammetrySession(input: imagesDir, configuration: pgConfig)
+        try pgSession.process(requests: [.modelFile(url: outputUSDZ, detail: .reduced)])
+
+        for try await output in pgSession.outputs {
+            if Task.isCancelled {
+                pgSession.cancel()
+                throw CancellationError()
+            }
+            switch output {
+            case .requestProgress(_, let fraction):
+                await onProgress(fraction)
+            case .requestError(_, let error):
+                throw error
+            case .processingComplete:
+                return
+            case .processingCancelled:
+                throw CancellationError()
+            default:
+                break
+            }
+        }
+    }
+
     private func cancelCapture() {
         monitorTask?.cancel()
         monitorTask = nil
-        session?.cancel()
+        if let active = session {
+            switch active.state {
+            case .completed, .failed:
+                break
+            default:
+                active.cancel()
+            }
+        }
         session = nil
         cleanupTempWorkspace()
+        AppLogger.log("ObjectCapture", "Captura cancelada")
         phase = .idle
     }
 

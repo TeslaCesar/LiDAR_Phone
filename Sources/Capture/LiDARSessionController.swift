@@ -18,9 +18,11 @@ final class LiDARSessionController: NSObject, ObservableObject, ARSessionDelegat
     @Published var rangeGuidance: String? = nil
     @Published var distanceTraveledMeters: Float = 0
     @Published var useClassification: Bool = true
+    @Published var keyframeCount: Int = 0
 
     private weak var arView: ARView?
     private var meshAnchors: [UUID: ARMeshAnchor] = [:]
+    private let colorBuffer = ColorKeyframeBuffer()
     private var lastStatsUpdate: TimeInterval = 0
     private var lastFrameUpdate: TimeInterval = 0
     private var lastCameraPosition: SIMD3<Float>?
@@ -63,27 +65,32 @@ final class LiDARSessionController: NSObject, ObservableObject, ARSessionDelegat
         arView.session.run(config)
         isScanning = true
         trackingStatus = "Escaneando entorno..."
+        AppLogger.log("LiDAR", "Escaneo iniciado (classification=\(useClassification))")
     }
 
     func pauseScanning() {
         arView?.session.pause()
         isScanning = false
         trackingStatus = "Escaneo en pausa"
+        AppLogger.log("LiDAR", "Escaneo en pausa (anchors=\(meshAnchors.count), vertices=\(vertexCount), keyframes=\(colorBuffer.count))")
     }
 
     func resetScan() {
         meshAnchors.removeAll()
+        colorBuffer.reset()
         lastCameraPosition = nil
         DispatchQueue.main.async {
             self.anchorCount = 0
             self.vertexCount = 0
             self.faceCount = 0
+            self.keyframeCount = 0
             self.dimensionsText = "0.0 × 0.0 × 0.0 cm"
             self.distanceTraveledMeters = 0
             self.centerDistanceMeters = nil
             self.depthConfidenceLabel = "—"
             self.rangeGuidance = nil
         }
+        AppLogger.log("LiDAR", "Escaneo reiniciado")
 
         guard isLiDARSupported, let arView else { return }
         let config = makeConfiguration()
@@ -111,12 +118,16 @@ final class LiDARSessionController: NSObject, ObservableObject, ARSessionDelegat
     func buildMeshData(excludeFloorAndWalls: Bool, maxRangeMeters: Float? = nil) -> MeshData {
         let anchors = Array(meshAnchors.values)
         let currentFrame = arView?.session.currentFrame
-        return MeshData.from(
+        let keyframes = colorBuffer.snapshot()
+        let mesh = MeshData.from(
             anchors: anchors,
             excludeFloorAndWalls: excludeFloorAndWalls,
             maxRangeMeters: maxRangeMeters,
-            cameraFrame: currentFrame
+            cameraFrame: currentFrame,
+            colorKeyframes: keyframes
         )
+        AppLogger.log("LiDAR", "Malla construida: \(mesh.vertices.count) vertices, \(mesh.faces.count) caras, keyframes=\(keyframes.count), excludeFloor=\(excludeFloorAndWalls), maxRange=\(String(describing: maxRangeMeters))")
+        return mesh
     }
 
     private func makeConfiguration() -> ARWorldTrackingConfiguration {
@@ -226,9 +237,14 @@ final class LiDARSessionController: NSObject, ObservableObject, ARSessionDelegat
     }
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
+        if isScanning {
+            _ = colorBuffer.capture(from: frame)
+        }
         let now = Date().timeIntervalSinceReferenceDate
         guard now - lastFrameUpdate >= 0.25 else { return }
         lastFrameUpdate = now
+
+        let kfCount = colorBuffer.count
 
         var newDistanceTraveled = distanceTraveledMeters
         if isScanning {
@@ -293,6 +309,7 @@ final class LiDARSessionController: NSObject, ObservableObject, ARSessionDelegat
             self.centerDistanceMeters = sampledDist
             self.depthConfidenceLabel = confidenceText
             self.rangeGuidance = guidance
+            self.keyframeCount = kfCount
         }
     }
 

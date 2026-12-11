@@ -56,7 +56,8 @@ struct MeshData {
         anchors: [ARMeshAnchor],
         excludeFloorAndWalls: Bool = false,
         maxRangeMeters: Float? = nil,
-        cameraFrame: ARFrame? = nil
+        cameraFrame: ARFrame? = nil,
+        colorKeyframes: [ColorKeyframe] = []
     ) -> MeshData {
         var allVertices: [SIMD3<Float>] = []
         var allNormals: [SIMD3<Float>] = []
@@ -127,7 +128,12 @@ struct MeshData {
                 let worldNorm = simd_normalize(normalMatrix * SIMD3<Float>(nx, ny, nz))
                 let safeNorm = worldNorm.x.isNaN ? SIMD3<Float>(0, 1, 0) : worldNorm
 
-                let color = pixelSampler?.sampleColor(atWorldPosition: worldPos) ?? SIMD3<Float>(0.76, 0.80, 0.84)
+                let color = ColorKeyframeBuffer.sampleColor(
+                    in: colorKeyframes,
+                    worldPos: worldPos,
+                    worldNormal: safeNorm
+                ) ?? pixelSampler?.sampleColor(atWorldPosition: worldPos)
+                  ?? SIMD3<Float>(0.76, 0.80, 0.84)
 
                 let globalIdx = allVertices.count
                 allVertices.append(worldPos)

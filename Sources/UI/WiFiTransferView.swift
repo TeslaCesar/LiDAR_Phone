@@ -6,6 +6,8 @@ struct WiFiTransferView: View {
     @EnvironmentObject private var server: WiFiTransferServer
     @EnvironmentObject private var store: ScanStore
     @State private var copied = false
+    @State private var showLogsSheet = false
+    @State private var logText = ""
 
     private let ciContext = CIContext()
     private let qrFilter = CIFilter.qrCodeGenerator()
@@ -21,10 +23,14 @@ struct WiFiTransferView: View {
                     }
 
                     instructionsCard
+                    diagnosticsCard
                 }
                 .padding(18)
             }
             .navigationTitle("Enviar a PC por Wi-Fi")
+            .sheet(isPresented: $showLogsSheet) {
+                logsSheet
+            }
         }
     }
 
@@ -143,6 +149,63 @@ struct WiFiTransferView: View {
             Text(text)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    private var diagnosticsCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Diagnóstico y Logs")
+                .font(.headline)
+
+            Text("Guarda eventos y errores recientes en Archivos → LidarForge → Logs (también visible en http://.../logs cuando el servidor está activo).")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+
+            Button {
+                logText = AppLogger.readLog()
+                showLogsSheet = true
+            } label: {
+                Label("Ver Logs de Diagnóstico", systemImage: "doc.text.magnifyingglass")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+            }
+            .buttonStyle(.bordered)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private var logsSheet: some View {
+        NavigationStack {
+            ScrollView {
+                Text(logText)
+                    .font(.caption.monospaced())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+                    .textSelection(.enabled)
+            }
+            .navigationTitle("Logs de LidarForge")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cerrar") { showLogsSheet = false }
+                }
+                ToolbarItemGroup(placement: .primaryAction) {
+                    if FileManager.default.fileExists(atPath: AppLogger.logFileURL.path) {
+                        ShareLink(item: AppLogger.logFileURL) {
+                            Image(systemName: "square.and.arrow.up")
+                        }
+                    }
+                    Button(role: .destructive) {
+                        AppLogger.clear()
+                        logText = AppLogger.readLog()
+                    } label: {
+                        Image(systemName: "trash")
+                    }
+                }
+            }
         }
     }
 

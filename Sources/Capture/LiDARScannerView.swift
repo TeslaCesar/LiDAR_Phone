@@ -10,7 +10,7 @@ struct LiDARScannerView: View {
     @State private var showSaveSheet = false
     @State private var scanName = ""
     @State private var excludeFloorAndWalls = false
-    @State private var limitRangeTo4m = true
+    @State private var limitRangeTo4m = false
     @State private var isSaving = false
     @State private var saveAlertMessage: String?
 
@@ -105,7 +105,7 @@ struct LiDARScannerView: View {
             .padding(.vertical, 8)
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-            Text("Volumen aprox.: \(controller.dimensionsText)")
+            Text("Volumen: \(controller.dimensionsText) · \(controller.keyframeCount) fotos color")
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.secondary)
         }
@@ -301,16 +301,19 @@ struct LiDARScannerView: View {
                     await MainActor.run {
                         do {
                             try store.saveMetadata(meta)
+                            AppLogger.log("LiDAR", "Escaneo '\(name)' guardado (\(primary), \(centered.faces.count) caras)")
                             UINotificationFeedbackGenerator().notificationOccurred(.success)
                             isSaving = false
                             showSaveSheet = false
                             saveAlertMessage = successMsg
                         } catch {
+                            AppLogger.log("LiDAR", "Error guardando metadata de '\(name)': \(error.localizedDescription)")
                             isSaving = false
                             saveAlertMessage = "Error guardando metadata: \(error.localizedDescription)"
                         }
                     }
                 } catch {
+                    AppLogger.log("LiDAR", "Error exportando '\(name)': \(error.localizedDescription)")
                     await MainActor.run {
                         try? FileManager.default.removeItem(at: folder.url)
                         isSaving = false

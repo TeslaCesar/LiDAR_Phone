@@ -175,6 +175,12 @@ final class WiFiTransferServer: ObservableObject {
             return
         }
 
+        if pathOnly == "/logs" {
+            let logText = AppLogger.readLog()
+            sendTextResponse(status: "200 OK", body: logText, on: connection)
+            return
+        }
+
         if pathOnly.hasPrefix("/download/") {
             let remainder = String(pathOnly.dropFirst("/download/".count))
             let segments = remainder.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
@@ -411,7 +417,10 @@ final class WiFiTransferServer: ObservableObject {
                 <h1>LidarForge · Transferencia Wi-Fi</h1>
                 <div class="sub">Descarga tus modelos 3D directo a tu PC sin cables</div>
               </div>
-              <a class="refresh" href="/">↻ Actualizar</a>
+              <div style="display:flex;gap:8px;">
+                <a class="refresh" href="/logs">📋 Logs</a>
+                <a class="refresh" href="/">↻ Actualizar</a>
+              </div>
             </header>
             \(cardsHTML)
           </div>

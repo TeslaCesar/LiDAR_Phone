@@ -94,3 +94,9 @@ git push -u origin main
 1. Conecta tu iPhone y tu PC al mismo Wi-Fi.
 2. Abre **LidarForge** → pestaña **Enviar a PC** → **Encender servidor Wi-Fi**.
 3. Abre la dirección `http://192.168.x.x:8080` en Chrome o Edge en tu PC y descarga cualquier formato directamente.
+
+---
+
+## Bitácora técnica y lecciones aprendidas
+
+Consulta [LESSONS_LEARNED.md](LESSONS_LEARNED.md) para ver el registro detallado de los errores de SDK, memoria ARM64, exportación USDZ y CI/CD que resolvimos durante el desarrollo y cómo evitarlos en futuras fases.

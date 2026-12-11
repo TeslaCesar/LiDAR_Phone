@@ -38,4 +38,13 @@ final class ScanStoreTests: XCTestCase {
         XCTAssertFalse(store.scans.contains(where: { $0.id == meta.id }))
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.url.path))
     }
+
+    func testAppLoggerWriteReadClear() {
+        AppLogger.clear()
+        AppLogger.log("TestSuite", "Evento de prueba 123")
+        let content = AppLogger.readLog()
+        XCTAssertTrue(content.contains("[TestSuite] Evento de prueba 123"))
+        AppLogger.clear()
+        XCTAssertEqual(AppLogger.readLog(), "Sin logs todavía.")
+    }
 }
